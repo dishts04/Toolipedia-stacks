@@ -1,0 +1,111 @@
+{
+  "name": "Toolipedia \u2014 Sales Stack",
+  "description": "Triggered by Fireflies.ai webhook after a sales call. Sends the transcript to Claude for CRM-ready notes, then creates/updates a HubSpot contact note.",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fireflies-call",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "id": "fireflies-webhook",
+      "name": "Fireflies Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.ANTHROPIC_API_KEY}}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\":\"claude-3-5-haiku-20241022\",\"max_tokens\":800,\"messages\":[{\"role\":\"user\",\"content\":\"Extract from this sales call transcript: 1) Pain points mentioned, 2) Next steps agreed, 3) Deal blockers if any, 4) Follow-up date if mentioned. Keep it concise for CRM. Transcript:\\n\\n{{$json.body.transcript_text}}\"}]}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        480,
+        300
+      ],
+      "id": "claude-crm-notes",
+      "name": "Claude CRM Notes"
+    },
+    {
+      "parameters": {
+        "resource": "note",
+        "operation": "create",
+        "contactId": "={{$('Fireflies Webhook').item.json.body.organizer_email}}",
+        "note": "=**Call: {{$('Fireflies Webhook').item.json.body.title}}** ({{$now.format('yyyy-MM-dd')}})\n\n{{JSON.parse($('Claude CRM Notes').item.json.body).content[0].text}}\n\n_Sourced from Fireflies via Toolipedia automation_",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "id": "hubspot-note",
+      "name": "HubSpot Note",
+      "credentials": {
+        "hubspotPrivateAppApi": {
+          "id": "3",
+          "name": "HubSpot account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Fireflies Webhook": {
+      "main": [
+        [
+          {
+            "node": "Claude CRM Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude CRM Notes": {
+      "main": [
+        [
+          {
+            "node": "HubSpot Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "tags": [
+    {
+      "name": "toolipedia"
+    },
+    {
+      "name": "sales"
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "name": "Toolipedia \u2014 Meeting Notes Stack",
+  "description": "When Fathom posts a meeting webhook, sends the transcript to Claude for a structured summary, then saves it to Notion.",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fathom-meeting",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "id": "fathom-webhook",
+      "name": "Fathom Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.ANTHROPIC_API_KEY}}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\":\"claude-3-5-haiku-20241022\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Summarise this meeting transcript into: 1) Key decisions (bullet points), 2) Action items with owner names, 3) One-paragraph summary. Transcript:\\n\\n{{$json.body.transcript}}\"}]}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        480,
+        300
+      ],
+      "id": "claude-summary",
+      "name": "Claude Summary"
+    },
+    {
+      "parameters": {
+        "resource": "page",
+        "operation": "create",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{$env.NOTION_MEETINGS_DB}}"
+        },
+        "title": "={{$('Fathom Webhook').item.json.body.meeting_title}} \u2014 {{$now.format('yyyy-MM-dd')}}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Date",
+              "type": "date",
+              "date": "={{$now.toISO()}}"
+            },
+            {
+              "key": "Participants",
+              "type": "rich_text",
+              "textContent": "={{$('Fathom Webhook').item.json.body.participants.join(', ')}}"
+            },
+            {
+              "key": "Summary",
+              "type": "rich_text",
+              "textContent": "={{JSON.parse($json.body).content[0].text}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "id": "notion-create",
+      "name": "Save to Notion",
+      "credentials": {
+        "notionApi": {
+          "id": "1",
+          "name": "Notion account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Fathom Webhook": {
+      "main": [
+        [
+          {
+            "node": "Claude Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Summary": {
+      "main": [
+        [
+          {
+            "node": "Save to Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "tags": [
+    {
+      "name": "toolipedia"
+    },
+    {
+      "name": "meetings"
+    }
+  ]
+}
